@@ -5,76 +5,73 @@
 #include <string>
 #include <vector>
 #include <regex>
-#include <limits>
 
 using namespace std;
 
-// ---------- Constants ----------
-const string FILENAME = "studentRecord.txt";
-const string TEMP_FILENAME = "tempRecord.txt";
-const string DELIMITER = "|||";
+const string DATA_FILE = "studentRecord.txt";
+const string TEMP_FILE = "tempRecord.txt";
+const string SEP = "|||";
 
-// ---------- Validation ----------
-bool isValidEmail(const string& email) {
-    static const regex pattern(R"([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})");
-    return regex_match(email, pattern);
+bool checkEmail(const string& e) {
+    regex pat(R"([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})");
+    return regex_match(e, pat);
 }
 
-bool isValidRollNo(const string& roll_no) {
-    static const regex pattern(R"([A-Za-z0-9]{3,20})");
-    return regex_match(roll_no, pattern);
+bool checkRoll(const string& r) {
+    regex pat(R"([A-Za-z0-9]{3,20})");
+    return regex_match(r, pat);
 }
 
-// Contact number is kept as a string: exactly 10 digits
-bool isValidContactNo(const string& contact) {
-    if (contact.size() != 10) return false;
-    for (char c : contact) {
-        if (c < '0' || c > '9') return false;
+bool checkPhone(const string& p) {
+    if (p.length() != 10) {
+        return false;
+    }
+    for (int i = 0; i < 10; i++) {
+        if (p[i] < '0' || p[i] > '9') {
+            return false;
+        }
     }
     return true;
 }
 
-// ---------- Record ----------
-struct StudentRecord {
-    string name, roll_no, course, email_id, contact_no, address;
+struct StudentData {
+    string name, roll, course, email, phone, address;
 
     string toLine() const {
-        return name + DELIMITER + roll_no + DELIMITER + course + DELIMITER +
-               email_id + DELIMITER + contact_no + DELIMITER + address;
+        return name + SEP + roll + SEP + course + SEP + email + SEP + phone + SEP + address;
     }
 
-    // Returns false if the line is malformed
-    static bool fromLine(const string& line, StudentRecord& r) {
+    bool fromLine(string line) {
         vector<string> parts;
-        string rest = line;
         size_t pos;
-        while ((pos = rest.find(DELIMITER)) != string::npos) {
-            parts.push_back(rest.substr(0, pos));
-            rest.erase(0, pos + DELIMITER.length());
+        while ((pos = line.find(SEP)) != string::npos) {
+            parts.push_back(line.substr(0, pos));
+            line.erase(0, pos + SEP.length());
         }
-        parts.push_back(rest);
-        if (parts.size() != 6) return false;
+        parts.push_back(line);
 
-        r.name = parts[0];
-        r.roll_no = parts[1];
-        r.course = parts[2];
-        r.email_id = parts[3];
-        r.contact_no = parts[4];
-        r.address = parts[5];
+        if (parts.size() != 6) {
+            return false;
+        }
+        name = parts[0];
+        roll = parts[1];
+        course = parts[2];
+        email = parts[3];
+        phone = parts[4];
+        address = parts[5];
         return true;
     }
 
-    void print(const string& indent = "\t") const {
-        cout << indent << "Name: " << name << "\n"
-             << indent << "Roll No.: " << roll_no << "\n"
-             << indent << "Course: " << course << "\n"
-             << indent << "Email Id: " << email_id << "\n"
-             << indent << "Contact No.: " << contact_no << "\n"
-             << indent << "Address: " << address << "\n";
+    void show(string tabs) const {
+        cout << tabs << "Name: " << name << endl;
+        cout << tabs << "Roll No.: " << roll << endl;
+        cout << tabs << "Course: " << course << endl;
+        cout << tabs << "Email Id: " << email << endl;
+        cout << tabs << "Contact No.: " << phone << endl;
+        cout << tabs << "Address: " << address << endl;
     }
 };
 
-// ---------- Input / UI helpers ----------
 void clearScreen() {
 #ifdef _WIN32
     system("cls");
@@ -83,133 +80,118 @@ void clearScreen() {
 #endif
 }
 
-void pause() {
+void waitEnter() {
+    string temp;
     cout << "\n\tPress Enter to continue...";
-    string dummy;
-    getline(cin, dummy);
+    getline(cin, temp);
 }
 
-// Reads one line, rejecting empty input and the '|' character
-// (which would corrupt the file format).
-string readField(const string& prompt) {
-    string value;
+string getInput(string message) {
+    string text;
     while (true) {
-        cout << prompt;
-        if (!getline(cin, value)) {
-            // Input stream closed; avoid an infinite loop
-            cout << "\n\tInput closed. Exiting.\n";
-            exit(1);
+        cout << message;
+        if (!getline(cin, text)) {
+            exit(0);
         }
-        if (value.empty()) {
-            cout << "\tThis field cannot be empty.\n";
-        } else if (value.find('|') != string::npos) {
-            cout << "\tThe '|' character is not allowed.\n";
+        if (text.empty()) {
+            cout << "\tThis cannot be empty.\n";
+        } else if (text.find('|') != string::npos) {
+            cout << "\tThe | character is not allowed.\n";
         } else {
-            return value;
+            return text;
         }
     }
 }
 
-// ---------- File helpers ----------
-// Loads all valid records. Returns false if the file cannot be opened.
-bool loadAll(vector<StudentRecord>& records) {
-    records.clear();
-    ifstream file(FILENAME);
-    if (!file) return false;
-
+bool loadStudents(vector<StudentData>& students) {
+    students.clear();
+    ifstream in(DATA_FILE);
+    if (!in) {
+        return false;
+    }
     string line;
-    while (getline(file, line)) {
-        if (line.empty()) continue;
-        StudentRecord r;
-        if (StudentRecord::fromLine(line, r)) {
-            records.push_back(r);
+    while (getline(in, line)) {
+        StudentData st;
+        if (!line.empty() && st.fromLine(line)) {
+            students.push_back(st);
         }
     }
     return true;
 }
 
-// Writes to a temp file first, and only replaces the real file if that succeeded.
-bool saveAll(const vector<StudentRecord>& records) {
-    {
-        ofstream temp(TEMP_FILENAME, ios::out | ios::trunc);
-        if (!temp) {
-            cout << "\n\tError: could not create temporary file. No changes saved.\n";
-            return false;
-        }
-        for (const auto& r : records) {
-            temp << r.toLine() << "\n";
-        }
-        temp.flush();
-        if (!temp) {
-            cout << "\n\tError while writing data. No changes saved.\n";
-            return false;
-        }
+bool saveStudents(const vector<StudentData>& students) {
+    ofstream out(TEMP_FILE, ios::out | ios::trunc);
+    if (!out) {
+        cout << "\n\tCould not save, nothing was changed.\n";
+        return false;
     }
-    if (remove(FILENAME.c_str()) != 0) {
-        // File may simply not exist yet; that's fine
+    for (size_t i = 0; i < students.size(); i++) {
+        out << students[i].toLine() << "\n";
     }
-    if (rename(TEMP_FILENAME.c_str(), FILENAME.c_str()) != 0) {
-        cout << "\n\tError: could not replace data file. Data is in "
-             << TEMP_FILENAME << "\n";
+    out.close();
+
+    remove(DATA_FILE.c_str());
+    if (rename(TEMP_FILE.c_str(), DATA_FILE.c_str()) != 0) {
+        cout << "\n\tCould not update the data file.\n";
         return false;
     }
     return true;
 }
 
-// Returns index of record with this roll no, or -1. 'skip' is an index to ignore.
-int findByRoll(const vector<StudentRecord>& records, const string& roll, int skip = -1) {
-    for (size_t i = 0; i < records.size(); i++) {
-        if ((int)i == skip) continue;
-        if (records[i].roll_no == roll) return (int)i;
+int findStudent(const vector<StudentData>& students, const string& roll, int ignore = -1) {
+    for (int i = 0; i < (int)students.size(); i++) {
+        if (i != ignore && students[i].roll == roll) {
+            return i;
+        }
     }
     return -1;
 }
 
-// ---------- Student class ----------
 class Student {
 private:
-    // Prompts for all fields. 'selfIndex' is the record being edited (or -1 for new),
-    // so its own roll number isn't treated as a duplicate.
-    StudentRecord readRecord(const vector<StudentRecord>& existing, int selfIndex,
-                             const string& indent) {
-        StudentRecord r;
-        r.name = readField(indent + "Enter Name: ");
+    StudentData askDetails(const vector<StudentData>& students, int ignore, string tabs) {
+        StudentData st;
+        st.name = getInput(tabs + "Enter Name: ");
 
         while (true) {
-            r.roll_no = readField(indent + "Enter Roll No. (3-20 letters/digits): ");
-            if (!isValidRollNo(r.roll_no)) {
-                cout << indent << "Invalid Roll Number! Try Again.\n";
-            } else if (findByRoll(existing, r.roll_no, selfIndex) != -1) {
-                cout << indent << "That Roll Number already exists! Try Again.\n";
+            st.roll = getInput(tabs + "Enter Roll No.: ");
+            if (!checkRoll(st.roll)) {
+                cout << tabs << "Invalid Roll Number! Try Again.\n";
+            } else if (findStudent(students, st.roll, ignore) != -1) {
+                cout << tabs << "This Roll Number already exists! Try Again.\n";
             } else {
                 break;
             }
         }
 
-        r.course = readField(indent + "Enter Course: ");
+        st.course = getInput(tabs + "Enter Course: ");
 
         while (true) {
-            r.email_id = readField(indent + "Enter Email Id: ");
-            if (isValidEmail(r.email_id)) break;
-            cout << indent << "Invalid Email! Try Again.\n";
+            st.email = getInput(tabs + "Enter Email Id: ");
+            if (checkEmail(st.email)) {
+                break;
+            }
+            cout << tabs << "Invalid Email! Try Again.\n";
         }
 
         while (true) {
-            r.contact_no = readField(indent + "Enter Contact No (10 digits): ");
-            if (isValidContactNo(r.contact_no)) break;
-            cout << indent << "Invalid Contact Number! Enter exactly 10 digits.\n";
+            st.phone = getInput(tabs + "Enter Contact No (10 digits): ");
+            if (checkPhone(st.phone)) {
+                break;
+            }
+            cout << tabs << "Invalid Contact Number! Enter 10 digits.\n";
         }
 
-        r.address = readField(indent + "Enter Address: ");
-        return r;
+        st.address = getInput(tabs + "Enter Address: ");
+        return st;
     }
 
 public:
     void menu();
-    void insert();
-    void display();
-    void modify();
-    void search();
+    void addStudent();
+    void showAll();
+    void updateStudent();
+    void searchStudent();
     void deleteStudent();
 };
 
@@ -229,140 +211,141 @@ void Student::menu() {
         cout << "\t\t\tChoose an Option: ";
 
         string input;
-        if (!getline(cin, input)) return;  // end of input
-
-        int choice = 0;
-        try {
-            size_t used = 0;
-            choice = stoi(input, &used);
-            if (used != input.size()) choice = 0;
-        } catch (...) {
-            choice = 0;
+        if (!getline(cin, input)) {
+            return;
         }
 
-        switch (choice) {
-            case 1: {
-                string again;
-                do {
-                    insert();
-                    cout << "\n\t\t\tAdd Another Student Record (Y/N): ";
-                    getline(cin, again);
-                } while (!again.empty() && (again[0] == 'y' || again[0] == 'Y'));
-                break;
-            }
-            case 2: display(); pause(); break;
-            case 3: modify(); pause(); break;
-            case 4: search(); pause(); break;
-            case 5: deleteStudent(); pause(); break;
-            case 6:
-                cout << "\n\t\t\tExiting Program...\n";
-                return;
-            default:
-                cout << "\n\t\t\tInvalid Choice... Try Again.\n";
-                pause();
+        int choice = 0;
+        if (input.length() == 1 && input[0] >= '1' && input[0] <= '6') {
+            choice = input[0] - '0';
+        }
+
+        if (choice == 1) {
+            string again;
+            do {
+                addStudent();
+                cout << "\n\t\t\tAdd Another Student Record (Y/N): ";
+                getline(cin, again);
+            } while (!again.empty() && (again[0] == 'y' || again[0] == 'Y'));
+        } else if (choice == 2) {
+            showAll();
+            waitEnter();
+        } else if (choice == 3) {
+            updateStudent();
+            waitEnter();
+        } else if (choice == 4) {
+            searchStudent();
+            waitEnter();
+        } else if (choice == 5) {
+            deleteStudent();
+            waitEnter();
+        } else if (choice == 6) {
+            cout << "\n\t\t\tExiting Program...\n";
+            return;
+        } else {
+            cout << "\n\t\t\tInvalid Choice... Try Again.\n";
+            waitEnter();
         }
     }
 }
 
-void Student::insert() {
-    vector<StudentRecord> records;
-    loadAll(records);  // OK if the file doesn't exist yet
+void Student::addStudent() {
+    vector<StudentData> students;
+    loadStudents(students);
 
     cout << "\n";
-    StudentRecord r = readRecord(records, -1, "\t");
+    StudentData st = askDetails(students, -1, "\t");
 
-    ofstream file(FILENAME, ios::app);
-    if (!file) {
-        cout << "\n\tError opening file for writing!\n";
+    ofstream out(DATA_FILE, ios::app);
+    if (!out) {
+        cout << "\n\tError opening file!\n";
         return;
     }
-    file << r.toLine() << "\n";
-    file.close();
+    out << st.toLine() << "\n";
+    out.close();
 
     cout << "\n\t\t\tRecord Added Successfully!\n";
 }
 
-void Student::display() {
-    vector<StudentRecord> records;
-    if (!loadAll(records)) {
+void Student::showAll() {
+    vector<StudentData> students;
+    if (!loadStudents(students)) {
         cout << "\n\t\tNo Data is Present...\n";
         return;
     }
-    if (records.empty()) {
+    if (students.empty()) {
         cout << "\n\t\tNo Data Found...\n";
         return;
     }
 
-    int total = 0;
-    for (const auto& r : records) {
-        cout << "\n\tStudent No.: " << ++total << "\n";
-        r.print();
+    for (size_t i = 0; i < students.size(); i++) {
+        cout << "\n\tStudent No.: " << i + 1 << "\n";
+        students[i].show("\t");
 
-        if (total % 5 == 0 && total != (int)records.size()) {
-            pause();
+        if ((i + 1) % 5 == 0 && i + 1 != students.size()) {
+            waitEnter();
         }
     }
 }
 
-void Student::modify() {
-    cout << "\n------------------------------ Student Modify Details ------------------------------\n";
+void Student::updateStudent() {
+    cout << "\n------------------ Student Modify Details ------------------\n";
 
-    vector<StudentRecord> records;
-    if (!loadAll(records)) {
+    vector<StudentData> students;
+    if (!loadStudents(students)) {
         cout << "\n\t\t\tNo Data is Present..\n";
         return;
     }
 
-    string rollno;
+    string roll;
     cout << "\nEnter Roll No. of Student which you want to Modify: ";
-    getline(cin, rollno);
+    getline(cin, roll);
 
-    int idx = findByRoll(records, rollno);
-    if (idx == -1) {
+    int pos = findStudent(students, roll);
+    if (pos == -1) {
         cout << "\n\t\t\tStudent Roll No. Not Found....\n";
         return;
     }
 
     cout << "\n\t\t\tCurrent Details:\n";
-    records[idx].print("\t\t\t");
+    students[pos].show("\t\t\t");
 
     cout << "\n\t\t\tEnter New Details:\n";
-    StudentRecord updated = readRecord(records, idx, "\t\t\t");
-    records[idx] = updated;
+    students[pos] = askDetails(students, pos, "\t\t\t");
 
-    if (saveAll(records)) {
+    if (saveStudents(students)) {
         cout << "\n\t\t\tRecord Updated Successfully!\n";
     }
 }
 
-void Student::search() {
-    cout << "\n------------------------------ Student Search ------------------------------\n";
+void Student::searchStudent() {
+    cout << "\n------------------ Student Search ------------------\n";
 
-    vector<StudentRecord> records;
-    if (!loadAll(records)) {
+    vector<StudentData> students;
+    if (!loadStudents(students)) {
         cout << "\n\t\t\tNo Data is Present...\n";
         return;
     }
 
-    string rollno;
+    string roll;
     cout << "\nEnter Roll No. of Student which you want to search: ";
-    getline(cin, rollno);
+    getline(cin, roll);
 
-    int idx = findByRoll(records, rollno);
-    if (idx == -1) {
+    int pos = findStudent(students, roll);
+    if (pos == -1) {
         cout << "\n\t\t\tStudent Roll No. Not Found....\n";
         return;
     }
 
     cout << "\n";
-    records[idx].print("\t\t\t");
+    students[pos].show("\t\t\t");
 }
 
 void Student::deleteStudent() {
-    cout << "\n------------------------------ Delete Student Details ------------------------------\n";
+    cout << "\n------------------ Delete Student Details ------------------\n";
 
-    vector<StudentRecord> records;
-    if (!loadAll(records)) {
+    vector<StudentData> students;
+    if (!loadStudents(students)) {
         cout << "\n\t\t\tNo Data is Present..\n";
         return;
     }
@@ -371,32 +354,31 @@ void Student::deleteStudent() {
     cout << "\nEnter Roll No. of Student which you want to Delete: ";
     getline(cin, roll);
 
-    int idx = findByRoll(records, roll);
-    if (idx == -1) {
+    int pos = findStudent(students, roll);
+    if (pos == -1) {
         cout << "\n\t\t\tStudent Roll No. Not Found....\n";
         return;
     }
 
     cout << "\n";
-    records[idx].print("\t\t\t");
+    students[pos].show("\t\t\t");
 
-    string confirm;
+    string sure;
     cout << "\n\t\tAre you sure you want to delete this record? (Y/N): ";
-    getline(cin, confirm);
-    if (confirm.empty() || (confirm[0] != 'Y' && confirm[0] != 'y')) {
+    getline(cin, sure);
+    if (sure.empty() || (sure[0] != 'Y' && sure[0] != 'y')) {
         cout << "\n\t\tDeletion cancelled.\n";
         return;
     }
 
-    records.erase(records.begin() + idx);
-    if (saveAll(records)) {
+    students.erase(students.begin() + pos);
+    if (saveStudents(students)) {
         cout << "\n\t\t\tSuccessfully Deleted Data\n";
     }
 }
 
 int main() {
-    Student project;
-    project.menu();
+    Student s;
+    s.menu();
     return 0;
 }
-
